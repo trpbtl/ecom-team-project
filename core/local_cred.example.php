@@ -1,7 +1,8 @@
 <?php
 // Copy this file to core/local_cred.php (which Git ignores) and fill in your own values.
 define('LOCAL_DB_HOST', 'localhost');
-define('LOCAL_DB_USER', 'root');
+define('LOCAL_DB_PORT', '5432');
+define('LOCAL_DB_USER', 'postgres');
 define('LOCAL_DB_PASS', '');
 define('LOCAL_DB_NAME', 'packe');
 

@@ -11,7 +11,7 @@ class DeliveryClass extends Database
     public function assignDelivery(int $orderId, int $staffId): bool
     {
         $this->execute(
-            "UPDATE deliveries SET assigned_to = ?, status = IF(status = 'pending', 'assigned', status) WHERE order_id = ?",
+            "UPDATE deliveries SET assigned_to = ?, status = CASE WHEN status = 'pending' THEN 'assigned' ELSE status END WHERE order_id = ?",
             'ii', [$staffId, $orderId]
         );
         return true;
@@ -22,7 +22,7 @@ class DeliveryClass extends Database
     {
         return $this->execute(
             "UPDATE deliveries SET driver_name = ?, driver_phone = ?, tracking_url = ?,
-                    status = IF(status = 'pending', 'assigned', status)
+                    status = CASE WHEN status = 'pending' THEN 'assigned' ELSE status END
              WHERE order_id = ? AND carrier <> 'packe'",
             'sssi', [$name, $phone, $trackingUrl, $orderId]
         ) >= 0;
@@ -32,9 +32,9 @@ class DeliveryClass extends Database
     public function getRidersWithStats(): array
     {
         return $this->fetchAll(
-            "SELECT c.customer_id, c.full_name, c.phone, c.city, c.email, (c.password_hash IS NOT NULL) AS can_log_in,
-                    COALESCE(SUM(d.status IN ('assigned', 'in_transit')), 0) AS active,
-                    COALESCE(SUM(d.status = 'delivered'), 0) AS delivered
+            "SELECT c.customer_id, c.full_name, c.phone, c.city, c.email, CASE WHEN c.password_hash IS NOT NULL THEN 1 ELSE 0 END AS can_log_in,
+                    COALESCE(SUM(CASE WHEN d.status IN ('assigned', 'in_transit') THEN 1 ELSE 0 END), 0) AS active,
+                    COALESCE(SUM(CASE WHEN d.status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered
              FROM customers c LEFT JOIN deliveries d ON d.assigned_to = c.customer_id
              WHERE c.user_role = 3
              GROUP BY c.customer_id, c.full_name, c.phone, c.city, c.email, c.password_hash
@@ -55,18 +55,17 @@ class DeliveryClass extends Database
 
     public function riderEmailExists(string $email): bool
     {
-        return $this->fetchOne('SELECT customer_id FROM customers WHERE email = ?', 's', [$email]) !== null;
+        return $this->fetchOne('SELECT customer_id FROM customers WHERE LOWER(email) = LOWER(?)', 's', [$email]) !== null;
     }
 
     /** A new rider account (role 3) with no password; an admin can set one later in Businesses. */
     public function addRider(string $name, string $email, string $phone, string $area): int
     {
-        $this->execute(
-            "INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address, user_role)
+        return $this->insert(
+            'customer_id', "INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address, user_role)
              VALUES (?, ?, NULL, ?, 'Packe Delivery', ?, '', 3)",
             'ssss', [$name, $email, $phone, $area]
         );
-        return $this->conn->insert_id;
     }
 
     public function getDeliveriesForStaff(int $staffId): array
@@ -91,20 +90,20 @@ class DeliveryClass extends Database
         if (!in_array($status, self::STATUSES, true)) {
             return false;
         }
-        $this->conn->begin_transaction();
+        $this->beginTransaction();
         try {
             $this->execute('UPDATE deliveries SET status = ? WHERE delivery_id = ?', 'si', [$status, $deliveryId]);
             $orderStatus = ['in_transit' => 'out_for_delivery', 'delivered' => 'delivered'][$status] ?? null;
             if ($orderStatus) {
                 $this->execute(
-                    'UPDATE orders o JOIN deliveries d ON d.order_id = o.order_id SET o.order_status = ? WHERE d.delivery_id = ?',
+                    'UPDATE orders SET order_status = ? WHERE order_id = (SELECT order_id FROM deliveries WHERE delivery_id = ?)',
                     'si', [$orderStatus, $deliveryId]
                 );
             }
-            $this->conn->commit();
+            $this->commitTransaction();
             return true;
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            $this->rollbackTransaction();
             throw $e;
         }
     }

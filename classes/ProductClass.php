@@ -12,8 +12,7 @@ class ProductClass extends Database
     /* ----- Categories ----- */
     public function addCategory(string $name): int
     {
-        $this->execute('INSERT INTO categories (category_name) VALUES (?)', 's', [$name]);
-        return $this->conn->insert_id;
+        return $this->insert('category_id', 'INSERT INTO categories (category_name) VALUES (?)', 's', [$name]);
     }
 
     public function updateCategory(int $id, string $name): bool
@@ -25,7 +24,7 @@ class ProductClass extends Database
     public function categoryNameExists(string $name, int $exceptId = 0): bool
     {
         return $this->fetchOne(
-            'SELECT category_id FROM categories WHERE category_name = ? AND category_id <> ?',
+            'SELECT category_id FROM categories WHERE LOWER(category_name) = LOWER(?) AND category_id <> ?',
             'si', [$name, $exceptId]
         ) !== null;
     }
@@ -50,13 +49,12 @@ class ProductClass extends Database
     /* ----- Products ----- */
     public function addProduct(array $d): int
     {
-        $this->execute(
-            'INSERT INTO products (category_id, name, description, material, base_price, image, keywords, is_customizable, design_type)
+        return $this->insert(
+            'product_id', 'INSERT INTO products (category_id, name, description, material, base_price, image, keywords, is_customizable, design_type)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             'isssdssis',
             [$d['category_id'], $d['name'], $d['description'], $d['material'], $d['base_price'], $d['image'], $d['keywords'], $d['is_customizable'], $d['design_type']]
         );
-        return $this->conn->insert_id;
     }
 
     public function updateProduct(int $id, array $d): bool
@@ -83,7 +81,7 @@ class ProductClass extends Database
 
     public function getFeaturedProducts(int $limit = 6): array
     {
-        return $this->fetchAll(self::SELECT_PRODUCT . ' ORDER BY p.is_customizable DESC, RAND() LIMIT ?', 'i', [$limit]);
+        return $this->fetchAll(self::SELECT_PRODUCT . ' ORDER BY p.is_customizable DESC, RANDOM() LIMIT ?', 'i', [$limit]);
     }
 
     public function getProductsByCategory(int $categoryId): array
@@ -95,7 +93,7 @@ class ProductClass extends Database
     {
         $like = '%' . $query . '%';
         return $this->fetchAll(
-            self::SELECT_PRODUCT . ' WHERE p.name LIKE ? OR p.keywords LIKE ? OR p.description LIKE ? ORDER BY p.name ASC',
+            self::SELECT_PRODUCT . ' WHERE p.name ILIKE ? OR p.keywords ILIKE ? OR p.description ILIKE ? ORDER BY p.name ASC',
             'sss', [$like, $like, $like]
         );
     }

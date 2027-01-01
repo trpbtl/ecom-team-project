@@ -18,11 +18,10 @@ class CartClass extends Database
 
     public function addToCart(int $productId, int $qty, string $cartKey, ?int $customerId = null, ?int $customizationId = null): int
     {
-        $this->execute(
-            'INSERT INTO cart (cart_key, customer_id, product_id, customization_id, quantity) VALUES (?, ?, ?, ?, ?)',
+        return $this->insert(
+            'cart_id', 'INSERT INTO cart (cart_key, customer_id, product_id, customization_id, quantity) VALUES (?, ?, ?, ?, ?)',
             'siiii', [$cartKey, $customerId, $productId, $customizationId, $qty]
         );
-        return $this->conn->insert_id;
     }
 
     /** Ready-made product already in the cart: add to its quantity (capped at 10,000). */

@@ -25,9 +25,10 @@ class SubscriptionClass extends Database
     public function add(int $customerId, string $plan, float $amount, string $channel, string $reference, int $days): void
     {
         $this->execute(
-            'INSERT INTO subscriptions (customer_id, plan, amount, channel, reference, starts_at, ends_at)
-             SELECT ?, ?, ?, ?, ?, s.start, DATE_ADD(s.start, INTERVAL ? DAY)
-             FROM (SELECT GREATEST(NOW(), COALESCE((SELECT MAX(ends_at) FROM subscriptions WHERE customer_id = ?), NOW())) AS start) s',
+            "INSERT INTO subscriptions (customer_id, plan, amount, channel, reference, starts_at, ends_at)
+             SELECT CAST(? AS INTEGER), CAST(? AS VARCHAR), CAST(? AS NUMERIC), CAST(? AS VARCHAR), CAST(? AS VARCHAR),
+                    s.start, s.start + CAST(? AS INTEGER) * INTERVAL '1 day'
+             FROM (SELECT GREATEST(LOCALTIMESTAMP, (SELECT MAX(ends_at) FROM subscriptions WHERE customer_id = ?)) AS start) s",
             'isdssii', [$customerId, $plan, $amount, $channel, $reference, $days, $customerId]
         );
     }

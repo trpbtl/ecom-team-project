@@ -37,18 +37,17 @@ class DemoDataClass extends Database
         return $this->fetchOne('SELECT order_id FROM orders WHERE invoice_no = ?', 's', [$invoice]) !== null;
     }
 
-    public function begin(): void    { $this->conn->begin_transaction(); }
-    public function commit(): void   { $this->conn->commit(); }
-    public function rollback(): void { $this->conn->rollback(); }
+    public function begin(): void    { $this->beginTransaction(); }
+    public function commit(): void   { $this->commitTransaction(); }
+    public function rollback(): void { $this->rollbackTransaction(); }
 
     public function addCustomer(array $c, string $createdAt): int
     {
-        $this->execute(
-            'INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address, user_role, created_at)
+        return $this->insert(
+            'customer_id', 'INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address, user_role, created_at)
              VALUES (?, ?, NULL, ?, ?, ?, ?, 2, ?)',
             'sssssss', [$c['contact'], $c['email'], $c['phone'], $c['business'], $c['area'], $c['address'], $createdAt]
         );
-        return $this->conn->insert_id;
     }
 
     public function addSubscription(int $customerId, string $reference, string $start, string $end): void
@@ -62,25 +61,23 @@ class DemoDataClass extends Database
 
     public function addDesign(int $customerId, int $productId, array $d, string $createdAt): int
     {
-        $this->execute(
-            'INSERT INTO customizations (customer_id, cart_key, product_id, length_cm, width_cm, height_cm, material, print_colour,
+        return $this->insert(
+            'customization_id', 'INSERT INTO customizations (customer_id, cart_key, product_id, length_cm, width_cm, height_cm, material, print_colour,
                                          brand_text, font, pattern, quantity, unit_price, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             'isidddsssssids', [$customerId, 'demo', $productId, $d['L'], $d['W'], $d['H'], $d['material'], $d['colour'],
                                $d['text'], $d['font'], $d['pattern'], $d['qty'], $d['unit_price'], $createdAt]
         );
-        return $this->conn->insert_id;
     }
 
     public function addOrder(array $o): int
     {
-        $this->execute(
-            'INSERT INTO orders (customer_id, invoice_no, subtotal, discount, delivery_fee, total_amount, order_status, payment_reference, created_at)
+        $orderId = $this->insert(
+            'order_id', 'INSERT INTO orders (customer_id, invoice_no, subtotal, discount, delivery_fee, total_amount, order_status, payment_reference, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             'isddddsss', [$o['customer_id'], $o['invoice'], $o['subtotal'], $o['discount'], $o['fee'], $o['total'],
                           $o['status'], $o['reference'], $o['created_at']]
         );
-        $orderId = $this->conn->insert_id;
 
         foreach ($o['items'] as $it) {
             $this->execute(
@@ -107,18 +104,18 @@ class DemoDataClass extends Database
     /** Remove every tagged demo record. Orders first (their items, payments and deliveries cascade), then designs and customers. */
     public function removeAll(): void
     {
-        $this->conn->begin_transaction();
+        $this->beginTransaction();
         try {
             $this->execute('DELETE FROM orders WHERE payment_reference LIKE ?', 's', [self::REF_PREFIX . '%']);
             $this->execute('DELETE FROM subscriptions WHERE reference LIKE ?', 's', [self::REF_PREFIX . '%']);
             $this->execute(
-                'DELETE cz FROM customizations cz JOIN customers c ON c.customer_id = cz.customer_id WHERE c.email LIKE ?',
+                'DELETE FROM customizations cz USING customers c WHERE c.customer_id = cz.customer_id AND c.email LIKE ?',
                 's', ['%' . self::EMAIL_DOMAIN]
             );
             $this->execute('DELETE FROM customers WHERE email LIKE ?', 's', ['%' . self::EMAIL_DOMAIN]);
-            $this->conn->commit();
+            $this->commitTransaction();
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            $this->rollbackTransaction();
             throw $e;
         }
     }

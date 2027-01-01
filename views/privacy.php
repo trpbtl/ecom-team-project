@@ -43,7 +43,7 @@ require __DIR__ . '/layout/header.php';
     <ul>
         <li><b>Our delivery team</b> sees the delivery details for the orders they deliver.</li>
         <li><b>Paystack</b> processes payments.</li>
-        <li><b>Our hosting providers</b> (Render for the website and Aiven for the database) store the data for us.</li>
+        <li><b>Our hosting providers</b> (Render for the website and Supabase for the database) store the data for us.</li>
     </ul>
 
     <h2>Cookies</h2>

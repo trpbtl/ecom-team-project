@@ -132,7 +132,7 @@ Packe earns in eight ways, all built into the application:
           │                                   │
           ▼                                   ▼
 ┌───────────────────────────┐   ┌─────────────────────────────┐
-│      MySQL DATABASE       │   │      EXTERNAL SERVICES      │
+│    PostgreSQL DATABASE    │   │      EXTERNAL SERVICES      │
 │  Customers · Products     │   │  Paystack (payments)        │
 │  Customizations · Cart    │   │  Google (sign-in)           │
 │  Orders · Payments        │   │  OpenStreetMap / Nominatim  │
@@ -237,7 +237,7 @@ ecom-team-project/
 | Technology | Purpose |
 |------------|---------|
 | PHP 8.3 | Server-side logic in an MVC structure (no framework) |
-| MySQL 8 | Database |
+| PostgreSQL | Database |
 | Apache | Web server |
 
 ### External Services and APIs
@@ -254,7 +254,7 @@ ecom-team-project/
 | Tool | Purpose |
 |------|---------|
 | Render (Docker) | Hosts the live website |
-| Aiven | Hosts the MySQL database |
+| Supabase | Hosts the PostgreSQL database |
 | XAMPP | Local development server |
 | Git and GitHub | Version control |
 
@@ -339,7 +339,8 @@ ecom-team-project/
 
 ### Prerequisites
 
-- XAMPP (Apache, PHP 8, MySQL)
+- XAMPP (Apache, PHP 8) with `extension=pdo_pgsql` switched on in `php.ini`
+- PostgreSQL 14 or newer
 - Git
 - A web browser (Chrome, Edge, Firefox or Safari)
 - Optional: a free Paystack account (test mode) and Google Cloud OAuth keys
@@ -352,18 +353,18 @@ ecom-team-project/
    git clone https://github.com/trpbtl/ecom-team-project.git
    ```
 
-2. **Start XAMPP**: open the XAMPP Control Panel and start **Apache** and **MySQL**.
+2. **Start XAMPP**: open the XAMPP Control Panel and start **Apache**.
 
-3. **Create the database**: open `http://localhost/phpmyadmin` and import `database/packe.sql`. This creates the `packe` database with starter products.
+3. **Create the database**: run `createdb -U postgres packe`, then `psql -U postgres -d packe -f database/packe.sql`. This creates the tables with starter products.
 
-4. **Add your keys (optional)**: copy `core/local_cred.example.php` to `core/local_cred.php` and add your Paystack **test** keys and Google keys. The database defaults (user `root`, no password) already match XAMPP.
+4. **Add your keys (optional)**: copy `core/local_cred.example.php` to `core/local_cred.php` and add your Paystack **test** keys and Google keys. Set your PostgreSQL password there too.
 
 5. **Open the site**
    ```
    http://localhost/ecom-team-project/
    ```
 
-6. **Make an admin or rider**: register an account, then run in phpMyAdmin:
+6. **Make an admin or rider**: register an account, then run in `psql` or the Supabase SQL Editor:
    ```sql
    UPDATE customers SET user_role = 1 WHERE email = 'you@example.com';   -- 1 = admin
    UPDATE customers SET user_role = 3 WHERE email = 'rider@example.com'; -- 3 = delivery staff
@@ -374,28 +375,25 @@ ecom-team-project/
 
 ## Server Deployment
 
-The live site runs on **Render** (a Docker container with PHP 8.3 and Apache) with the database on **Aiven** MySQL, both on free plans.
+The live site runs on **Render** (a Docker container with PHP 8.3 and Apache) with the database on **Supabase** PostgreSQL, both on free plans.
 
-1. **Database:** create a free MySQL service on Aiven and note the host, port, user and password. Download the CA certificate.
-2. **Import the data:**
-   ```bash
-   C:\xampp\mysql\bin\mysql.exe -h YOUR-AIVEN-HOST -P YOUR-PORT -u avnadmin -p --ssl < database\packe.sql
-   ```
+1. **Database:** create a free project on Supabase. Click **Connect**, choose **Session pooler** and note the host, port, user and password. (The direct connection needs IPv6, which Render does not offer.)
+2. **Create the tables:** once the web app is running, open `/setup.php` once.
 3. **Web app:** on Render choose **New → Blueprint** and select this repository. Render reads `render.yaml` and builds from the `Dockerfile`.
 4. **Environment variables** (entered in Render, never committed):
 
    | Variable | Value |
    |----------|-------|
-   | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS` | From Aiven |
-   | `DB_NAME`, `DB_SSL`, `DB_SSL_CA` | `packe`, `true`, the text of `ca.pem` |
+   | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS` | From the Supabase session pooler (the user looks like `postgres.yourprojectref`) |
+   | `DB_NAME`, `DB_SSL`, `DB_SSL_CA` | `postgres`, `true`, optional: the text of Supabase's CA certificate |
    | `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_SECRET_KEY` | Paystack test keys |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional, for Google sign-in |
    | `ORS_API_KEY` | Optional, OpenRouteService key for road distances |
    | `SUPPORT_EMAIL` | Optional, shown on the privacy page |
 
-5. **After each deploy that changes the database**, open `/setup.php` once. It only adds missing tables and columns and never deletes data.
+5. `/setup.php` only creates the tables in an empty database. It never changes or deletes existing data.
 
-**Free plan notes:** Render's free service sleeps after 15 minutes without visits, so the first visit afterwards takes about a minute. Uploaded images are lost when the service redeploys, because its disk is temporary.
+**Free plan notes:** Supabase pauses free projects after about a week without activity; resume it from the Supabase dashboard. Render's free service sleeps after 15 minutes without visits, so the first visit afterwards takes about a minute. Uploaded images are lost when the service redeploys, because its disk is temporary.
 
 ---
 

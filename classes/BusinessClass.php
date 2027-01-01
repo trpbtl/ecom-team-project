@@ -7,7 +7,7 @@ class BusinessClass extends Database
     {
         $sql = 'SELECT c.customer_id, c.full_name, c.email, c.phone, c.business_name, c.city, c.address, c.user_role, c.created_at,
                        (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.customer_id) AS order_count,
-                       (c.password_hash IS NULL) AS google_only
+                       CASE WHEN c.password_hash IS NULL THEN 1 ELSE 0 END AS google_only
                 FROM customers c WHERE 1 = 1';
         $types = '';
         $params = [];
@@ -18,7 +18,7 @@ class BusinessClass extends Database
         }
         if ($search !== '') {
             $like = '%' . addcslashes($search, '%_\\') . '%';
-            $sql .= ' AND (c.full_name LIKE ? OR c.business_name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.city LIKE ?)';
+            $sql .= ' AND (c.full_name ILIKE ? OR c.business_name ILIKE ? OR c.email ILIKE ? OR c.phone ILIKE ? OR c.city ILIKE ?)';
             $types .= 'sssss';
             array_push($params, $like, $like, $like, $like, $like);
         }
@@ -37,19 +37,18 @@ class BusinessClass extends Database
 
     public function emailExists(string $email, int $exceptId = 0): bool
     {
-        return $this->fetchOne('SELECT customer_id FROM customers WHERE email = ? AND customer_id <> ?', 'si', [$email, $exceptId]) !== null;
+        return $this->fetchOne('SELECT customer_id FROM customers WHERE LOWER(email) = LOWER(?) AND customer_id <> ?', 'si', [$email, $exceptId]) !== null;
     }
 
     public function add(array $d): int
     {
         $hash = password_hash($d['password'], PASSWORD_BCRYPT);
-        $this->execute(
-            'INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address, user_role)
+        return $this->insert(
+            'customer_id', 'INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address, user_role)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             'sssssssi',
             [$d['full_name'], $d['email'], $hash, $d['phone'], $d['business_name'], $d['city'], $d['address'], $d['user_role']]
         );
-        return $this->conn->insert_id;
     }
 
     public function update(int $id, array $d): void

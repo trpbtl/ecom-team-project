@@ -9,7 +9,7 @@ class CustomerClass extends Database
     public function emailExists(string $email, int $exceptId = 0): bool
     {
         return $this->fetchOne(
-            'SELECT customer_id FROM customers WHERE email = ? AND customer_id <> ?',
+            'SELECT customer_id FROM customers WHERE LOWER(email) = LOWER(?) AND customer_id <> ?',
             'si', [$email, $exceptId]
         ) !== null;
     }
@@ -17,18 +17,17 @@ class CustomerClass extends Database
     public function addCustomer(array $d): int
     {
         $hash = password_hash($d['password'], PASSWORD_BCRYPT);
-        $this->execute(
-            'INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address)
+        return $this->insert(
+            'customer_id', 'INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address)
              VALUES (?, ?, ?, ?, ?, ?, ?)',
             'sssssss',
             [$d['full_name'], $d['email'], $hash, $d['phone'], $d['business_name'], $d['city'], $d['address']]
         );
-        return $this->conn->insert_id;
     }
 
     public function getCustomerByEmail(string $email): ?array
     {
-        return $this->fetchOne('SELECT * FROM customers WHERE email = ?', 's', [$email]);
+        return $this->fetchOne('SELECT * FROM customers WHERE LOWER(email) = LOWER(?)', 's', [$email]);
     }
 
     public function getCustomerById(int $id): ?array
@@ -105,13 +104,12 @@ class CustomerClass extends Database
     /** A new account that signs in with Google: it has no password (password_hash is NULL). */
     public function addSocialCustomer(array $d): int
     {
-        $this->execute(
-            'INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address)
+        return $this->insert(
+            'customer_id', 'INSERT INTO customers (full_name, email, password_hash, phone, business_name, city, address)
              VALUES (?, ?, NULL, ?, ?, ?, ?)',
             'ssssss',
             [$d['full_name'], $d['email'], $d['phone'], $d['business_name'], $d['city'], $d['address']]
         );
-        return $this->conn->insert_id;
     }
 
     /** Which providers this customer has linked, e.g. ['google']. */

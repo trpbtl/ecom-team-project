@@ -16,13 +16,13 @@ class OrderClass extends Database
     public function createOrderFromCart(int $customerId, string $cartKey, string $reference, float $paidAmount,
                                         string $channel, array $delivery): int
     {
-        $this->conn->begin_transaction();
+        $this->beginTransaction();
         try {
             $items = $this->fetchAll(
                 'SELECT ct.product_id, ct.customization_id, ct.quantity, COALESCE(cz.unit_price, p.base_price) AS unit_price
                  FROM cart ct JOIN products p ON p.product_id = ct.product_id
                  LEFT JOIN customizations cz ON cz.customization_id = ct.customization_id
-                 WHERE ct.cart_key = ? FOR UPDATE',
+                 WHERE ct.cart_key = ? FOR UPDATE OF ct',
                 's', [$cartKey]
             );
             if (!$items) {
@@ -44,12 +44,11 @@ class OrderClass extends Database
                 $invoice = 'PK-' . mt_rand(100000, 999999);
             } while ($this->fetchOne('SELECT order_id FROM orders WHERE invoice_no = ?', 's', [$invoice]));
 
-            $this->execute(
-                'INSERT INTO orders (customer_id, invoice_no, subtotal, discount, delivery_fee, total_amount, order_status, payment_reference)
+            $orderId = $this->insert(
+                'order_id', 'INSERT INTO orders (customer_id, invoice_no, subtotal, discount, delivery_fee, total_amount, order_status, payment_reference)
                  VALUES (?, ?, ?, ?, ?, ?, \'paid\', ?)',
                 'isdddds', [$customerId, $invoice, $subtotal, $discount, $fee, $total, $reference]
             );
-            $orderId = $this->conn->insert_id;
 
             foreach ($items as $it) {
                 $this->execute(
@@ -73,10 +72,10 @@ class OrderClass extends Database
             );
 
             $this->execute('DELETE FROM cart WHERE cart_key = ?', 's', [$cartKey]);
-            $this->conn->commit();
+            $this->commitTransaction();
             return $orderId;
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            $this->rollbackTransaction();
             throw $e;
         }
     }
@@ -158,8 +157,8 @@ class OrderClass extends Database
         return $this->fetchOne(
             "SELECT COUNT(*) AS orders,
                     COALESCE(SUM(total_amount), 0) AS revenue,
-                    COALESCE(SUM(order_status IN ('paid','processing','ready')), 0) AS to_prepare,
-                    COALESCE(SUM(order_status = 'out_for_delivery'), 0) AS on_the_road
+                    COALESCE(SUM(CASE WHEN order_status IN ('paid','processing','ready') THEN 1 ELSE 0 END), 0) AS to_prepare,
+                    COALESCE(SUM(CASE WHEN order_status = 'out_for_delivery' THEN 1 ELSE 0 END), 0) AS on_the_road
              FROM orders WHERE order_status <> 'cancelled'"
         );
     }

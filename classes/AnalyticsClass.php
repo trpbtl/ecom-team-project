@@ -26,7 +26,7 @@ class AnalyticsClass extends Database
     {
         return $this->fetchOne(
             "SELECT COUNT(*) AS customers,
-                    COALESCE(SUM(c.created_at >= NOW() - INTERVAL 30 DAY), 0) AS new_30d,
+                    COALESCE(SUM(CASE WHEN c.created_at >= NOW() - INTERVAL '30 days' THEN 1 ELSE 0 END), 0) AS new_30d,
                     (SELECT COUNT(DISTINCT customer_id) FROM orders) AS buyers
              FROM customers c WHERE c.user_role = 2"
         );
@@ -48,7 +48,7 @@ class AnalyticsClass extends Database
         return $this->fetchAll(
             'SELECT DATE(o.created_at) AS day, SUM(o.total_amount) AS revenue, COUNT(*) AS orders
              FROM orders o
-             WHERE ' . self::LIVE . ' AND o.created_at >= CURDATE() - INTERVAL ? DAY
+             WHERE ' . self::LIVE . ' AND o.created_at >= CURRENT_DATE - CAST(? AS INTEGER)
              GROUP BY DATE(o.created_at) ORDER BY day',
             'i', [$days - 1]
         );
@@ -65,10 +65,10 @@ class AnalyticsClass extends Database
             "SELECT DATE(o.created_at) AS day,
                     COALESCE(SUM(d.delivery_fee), 0) AS fees,
                     COALESCE(SUM(CASE WHEN d.delivery_option = 'express'
-                                      THEN d.delivery_fee - IF(d.carrier <> 'packe', ?, 0) ELSE 0 END), 0) AS express_fees,
-                    COALESCE(SUM(d.carrier <> 'packe'), 0) AS partner_count
+                                      THEN d.delivery_fee - CASE WHEN d.carrier <> 'packe' THEN CAST(? AS NUMERIC) ELSE 0 END ELSE 0 END), 0) AS express_fees,
+                    COALESCE(SUM(CASE WHEN d.carrier <> 'packe' THEN 1 ELSE 0 END), 0) AS partner_count
              FROM orders o JOIN deliveries d ON d.order_id = o.order_id
-             WHERE " . self::LIVE . " AND (? = 0 OR o.created_at >= CURDATE() - INTERVAL ? DAY)
+             WHERE " . self::LIVE . " AND (CAST(? AS INTEGER) = 0 OR o.created_at >= CURRENT_DATE - CAST(? AS INTEGER))
              GROUP BY DATE(o.created_at) ORDER BY day",
             'dii', [$partnerFee, $days, max(0, $days - 1)]
         );
@@ -79,7 +79,7 @@ class AnalyticsClass extends Database
     {
         return $this->fetchAll(
             'SELECT DATE(created_at) AS day, SUM(amount) AS amount FROM subscriptions
-             WHERE (? = 0 OR created_at >= CURDATE() - INTERVAL ? DAY)
+             WHERE (CAST(? AS INTEGER) = 0 OR created_at >= CURRENT_DATE - CAST(? AS INTEGER))
              GROUP BY DATE(created_at) ORDER BY day',
             'ii', [$days, max(0, $days - 1)]
         );
@@ -108,7 +108,7 @@ class AnalyticsClass extends Database
     {
         return $this->fetchAll(
             'SELECT p.name, SUM(oi.quantity) AS units, SUM(oi.unit_price * oi.quantity) AS revenue,
-                    SUM(oi.customization_id IS NOT NULL) AS custom_lines, COUNT(*) AS lines_total
+                    SUM(CASE WHEN oi.customization_id IS NOT NULL THEN 1 ELSE 0 END) AS custom_lines, COUNT(*) AS lines_total
              FROM order_items oi
              JOIN orders o ON o.order_id = oi.order_id
              JOIN products p ON p.product_id = oi.product_id
@@ -148,7 +148,7 @@ class AnalyticsClass extends Database
     public function riders(): array
     {
         return $this->fetchAll(
-            "SELECT r.full_name AS rider, COUNT(*) AS assigned, SUM(d.status = 'delivered') AS delivered
+            "SELECT r.full_name AS rider, COUNT(*) AS assigned, SUM(CASE WHEN d.status = 'delivered' THEN 1 ELSE 0 END) AS delivered
              FROM deliveries d JOIN customers r ON r.customer_id = d.assigned_to
              GROUP BY r.customer_id, r.full_name ORDER BY delivered DESC"
         );

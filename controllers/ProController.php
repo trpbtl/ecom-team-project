@@ -33,7 +33,7 @@ class ProController
         if (!array_key_exists($customerId, self::$activeCache)) {
             try {
                 self::$activeCache[$customerId] = $this->model->getActive($customerId);
-            } catch (mysqli_sql_exception $e) {
+            } catch (PDOException $e) {
                 // e.g. setup.php hasn't added the subscriptions table yet: treat as "not a member" instead of breaking every page
                 log_error('Packe Pro lookup failed (run setup.php?): ' . $e->getMessage());
                 self::$activeCache[$customerId] = null;
